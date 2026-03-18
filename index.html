@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<title>Bilancia delle Lattine</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: Georgia, serif; background: #f5f0e8; min-height: 100vh; padding: 24px; }
+h1 { text-align: center; color: #333; margin-bottom: 12px; font-size: 2em; }
+.intro { text-align:center; color:#555; font-size:1.15em; margin-bottom:8px; line-height:1.6; max-width:800px; margin-left:auto; margin-right:auto; }
+.intro-hint { text-align:center; color:#888; font-size:1em; margin-bottom:24px; font-style:italic; }
+.puzzle { background: white; border-radius: 12px; padding: 24px; margin-bottom: 28px; box-shadow: 0 2px 8px rgba(0,0,0,0.1); }
+.puzzle h2 { font-size: 1.35em; margin-bottom: 14px; }
+.bilancia-wrap { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.piatto { flex: 1; min-width: 150px; background: #f9f9f9; border: 2px solid #ddd; border-radius: 8px; padding: 12px; min-height: 100px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; }
+.lattina { display: inline-block; width: 22px; height: 34px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(0,0,0,0.2); transition: background 0.25s, transform 0.1s; }
+.lattina:hover { transform: scale(1.15); }
+.lattina.rimossa { background: #bbb !important; }
+.scatolone { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 5px; font-size: 1.7em; cursor: pointer; border: 2px solid rgba(0,0,0,0.2); transition: background 0.25s, transform 0.1s; }
+.scatolone:hover { transform: scale(1.1); }
+.scatolone.rimosso { background: #bbb !important; filter: grayscale(1); }
+.status { margin-top: 12px; font-size: 1em; color: #555; min-height: 2em; }
+.equilibrio { color: green; font-weight: bold; font-size: 1.1em; }
+.squilibrio { color: red; font-size: 1.1em; }
+.risposta { margin-top: 10px; padding: 9px 14px; background: #e8f4e8; border-radius: 6px; font-size: 1em; color: #2a6b2a; display: none; }
+.btn-row { margin-top: 12px; display: flex; gap: 10px; flex-wrap: wrap; }
+button { padding: 8px 18px; border: none; border-radius: 6px; cursor: pointer; font-size: 0.95em; }
+.btn-mostra { background: #4a90d9; color: white; }
+.btn-reset { background: #999; color: white; }
+.btn-raggruppa { background: #f0c000; color: #333; font-weight: bold; font-size: 1.1em; padding: 10px 24px; box-shadow: 0 2px 6px rgba(0,0,0,0.2); }
+.legenda { font-size: 0.88em; color: #aaa; margin-top: 8px; }
+.eq-sign { font-size: 2.4em; color: #bbb; }
+.divisione-panel { margin-top: 18px; padding: 16px; background: linear-gradient(135deg, #fffbe6, #fff3b0); border: 2px dashed #f0c000; border-radius: 10px; display: none; text-align: center; }
+.divisione-title { font-size: 1.4em; font-weight: bold; color: #b8860b; margin-bottom: 14px; letter-spacing: 1px; }
+.gruppi-wrap { display: flex; justify-content: center; align-items: flex-end; gap: 18px; flex-wrap: wrap; }
+.gruppo { display: flex; flex-direction: column; align-items: center; gap: 4px; opacity: 0; transform: translateY(20px); transition: opacity 0.4s ease, transform 0.4s ease; }
+.gruppo.show { opacity: 1; transform: translateY(0); }
+.gruppo-lattine { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; max-width: 80px; }
+.gruppo-lat { width: 14px; height: 22px; border-radius: 3px; border: 1px solid rgba(0,0,0,0.15); }
+.gruppo-label { font-size: 0.95em; color: #555; margin-top: 4px; font-weight: bold; }
+.divisione-formula { font-size: 1.2em; margin-top: 16px; color: #333; }
+</style>
+</head>
+<body>
+<h1>⚖️ In equilibrio sulla bilancia</h1>
+<p class="intro">📦 Piero è un commesso di un negozio di bibite molto distratto: ha chiuso gli scatoloni senza aver scritto il numero di lattine, ma solo il tipo! 🤦 Se prova a mettere sulla bilancia scatoli e lattine, scopre che sono in equilibrio secondo le figure che vedi. 🧐 Sei in grado di dire quante lattine ci sono in ogni scatola? 🥤</p>
+<p class="intro-hint">💡 Puoi eliminare solo elementi identici da entrambi i lati: 📦 con 📦, lattina con lattina. Clicca di nuovo per ripristinare!</p>
+<div id="puzzles"></div>
+
+<script>
+var configs = {
+  lim:  { label:'🟡 Lattine di Limonata',           colore:'#c8b400', sx:{scatoloni:1,lattine:3},  dx:{scatoloni:0,lattine:9},  sol:6 },
+  col:  { label:'🔴 Lattine di Cola',                colore:'#c0392b', sx:{scatoloni:2,lattine:4},  dx:{scatoloni:0,lattine:20}, sol:8 },
+  aran: { label:'🟠 Lattine di Aranciata',           colore:'#e67e22', sx:{scatoloni:2,lattine:6},  dx:{scatoloni:0,lattine:24}, sol:9 },
+  ment: { label:'🟢 Lattine di Bibita alla Menta',   colore:'#5aa85a', sx:{scatoloni:4,lattine:0},  dx:{scatoloni:1,lattine:15}, sol:5 },
+  caff: { label:'🟤 Lattine di Bibita al Caffè',     colore:'#b5733a', sx:{scatoloni:4,lattine:4},  dx:{scatoloni:2,lattine:16}, sol:6 },
+  pesc: { label:'🔵 Lattine di Bibita alla Pesca',   colore:'#3a7abf', sx:{scatoloni:1,lattine:5},  dx:{scatoloni:0,lattine:12}, sol:7 },
+  frag: { label:'🩷 Lattine di Bibita alla Fragola', colore:'#d94f7a', sx:{scatoloni:3,lattine:2},  dx:{scatoloni:1,lattine:14}, sol:6 },
+  angs: { label:'🟣 Lattine di Anguria e Soda',      colore:'#8e44ad', sx:{scatoloni:2,lattine:3},  dx:{scatoloni:0,lattine:21}, sol:9 },
+  genz: { label:'🫐 Lattine di Genziana',            colore:'#2c6e6e', sx:{scatoloni:5,lattine:0},  dx:{scatoloni:2,lattine:12}, sol:4 },
+  mela: { label:'🍏 Lattine di Succo di Mela',       colore:'#6aaa2a', sx:{scatoloni:3,lattine:6},  dx:{scatoloni:1,lattine:22}, sol:8 }
+};
+
+var stato = {};
+
+// Build puzzle divs
+var container = document.getElementById('puzzles');
+Object.keys(configs).forEach(function(id) {
+  var c = configs[id];
+
+  var puzzle = document.createElement('div');
+  puzzle.className = 'puzzle';
+
+  var h2 = document.createElement('h2');
+  h2.style.color = c.colore;
+  h2.textContent = c.label;
+  puzzle.appendChild(h2);
+
+  var wrap = document.createElement('div');
+  wrap.className = 'bilancia-wrap';
+
+  var sx = document.createElement('div');
+  sx.className = 'piatto';
+  sx.id = 'sx-' + id;
+
+  var eq = document.createElement('div');
+  eq.className = 'eq-sign';
+  eq.textContent = '=';
+
+  var dx = document.createElement('div');
+  dx.className = 'piatto';
+  dx.id = 'dx-' + id;
+
+  wrap.appendChild(sx);
+  wrap.appendChild(eq);
+  wrap.appendChild(dx);
+  puzzle.appendChild(wrap);
+
+  var st = document.createElement('div');
+  st.className = 'status';
+  st.id = 'st-' + id;
+  puzzle.appendChild(st);
+
+  var divPanel = document.createElement('div');
+  divPanel.className = 'divisione-panel';
+  divPanel.id = 'div-' + id;
+
+  var divTitle = document.createElement('div');
+  divTitle.className = 'divisione-title';
+  divTitle.id = 'div-title-' + id;
+  divPanel.appendChild(divTitle);
+
+  var gruppi = document.createElement('div');
+  gruppi.className = 'gruppi-wrap';
+  gruppi.id = 'gruppi-' + id;
+  divPanel.appendChild(gruppi);
+
+  var formula = document.createElement('div');
+  formula.className = 'divisione-formula';
+  formula.id = 'div-formula-' + id;
+  divPanel.appendChild(formula);
+
+  puzzle.appendChild(divPanel);
+
+  var ris = document.createElement('div');
+  ris.className = 'risposta';
+  ris.id = 'ris-' + id;
+  puzzle.appendChild(ris);
+
+  var leg = document.createElement('div');
+  leg.className = 'legenda';
+  leg.textContent = 'Puoi eliminare solo elementi identici da entrambi i lati: 📦 con 📦, lattina con lattina.';
+  puzzle.appendChild(leg);
+
+  var btnRow = document.createElement('div');
+  btnRow.className = 'btn-row';
+
+  var btnM = document.createElement('button');
+  btnM.className = 'btn-mostra';
+  btnM.textContent = 'Mostra soluzione';
+  btnM.onclick = (function(i){ return function(){ mostra(i); }; })(id);
+
+  var btnR = document.createElement('button');
+  btnR.className = 'btn-reset';
+  btnR.textContent = 'Reset';
+  btnR.onclick = (function(i){ return function(){ reset(i); }; })(id);
+
+  btnRow.appendChild(btnM);
+  btnRow.appendChild(btnR);
+  puzzle.appendChild(btnRow);
+
+  container.appendChild(puzzle);
+});
+
+function init(id) {
+  var c = configs[id];
+  stato[id] = {
+    sx_sc: c.sx.scatoloni, sx_sc_rim: 0,
+    sx_lat: c.sx.lattine,  sx_lat_rim: 0,
+    dx_sc: c.dx.scatoloni, dx_sc_rim: 0,
+    dx_lat: c.dx.lattine,  dx_lat_rim: 0
+  };
+  render(id);
+}
+
+function render(id) {
+  var c = configs[id];
+  var s = stato[id];
+  ['sx','dx'].forEach(function(lato) {
+    var el = document.getElementById(lato + '-' + id);
+    el.innerHTML = '';
+    var sc_tot  = s[lato+'_sc'];
+    var sc_rim  = s[lato+'_sc_rim'];
+    var lat_tot = s[lato+'_lat'];
+    var lat_rim = s[lato+'_lat_rim'];
+    for (var i = 0; i < sc_tot; i++) {
+      var d = document.createElement('div');
+      var rim = (i < sc_rim);
+      d.className = 'scatolone' + (rim ? ' rimosso' : '');
+      d.style.background = rim ? '#bbb' : c.colore;
+      d.textContent = '📦';
+      (function(ii, ll){ d.onclick = function(){ clickScatolone(id, ll, ii); }; })(i, lato);
+      el.appendChild(d);
+    }
+    for (var j = 0; j < lat_tot; j++) {
+      var lat = document.createElement('div');
+      var rimL = (j < lat_rim);
+      lat.className = 'lattina' + (rimL ? ' rimossa' : '');
+      lat.style.background = rimL ? '#bbb' : c.colore;
+      (function(jj, ll){ lat.onclick = function(){ clickLattina(id, ll, jj); }; })(j, lato);
+      el.appendChild(lat);
+    }
+  });
+  aggiornaStatus(id);
+}
+
+function clickScatolone(id, lato, idx) {
+  var s = stato[id];
+  var altro = lato === 'sx' ? 'dx' : 'sx';
+  var rimosso = (idx < s[lato+'_sc_rim']);
+  if (!rimosso) {
+    if (s[altro+'_sc'] - s[altro+'_sc_rim'] <= 0) {
+      alert('Non ci sono scatoloni sull\'altro lato! Elimina solo elementi identici.');
+      return;
+    }
+    s[lato+'_sc_rim']++;
+    s[altro+'_sc_rim']++;
+  } else {
+    if (s[lato+'_sc_rim'] > 0 && s[altro+'_sc_rim'] > 0) {
+      s[lato+'_sc_rim']--;
+      s[altro+'_sc_rim']--;
+    }
+  }
+  render(id);
+}
+
+function clickLattina(id, lato, idx) {
+  var s = stato[id];
+  var altro = lato === 'sx' ? 'dx' : 'sx';
+  var rimossa = (idx < s[lato+'_lat_rim']);
+  if (!rimossa) {
+    if (s[altro+'_lat'] - s[altro+'_lat_rim'] <= 0) {
+      alert('Non ci sono lattine sull\'altro lato! Elimina solo elementi identici.');
+      return;
+    }
+    s[lato+'_lat_rim']++;
+    s[altro+'_lat_rim']++;
+  } else {
+    if (s[lato+'_lat_rim'] > 0 && s[altro+'_lat_rim'] > 0) {
+      s[lato+'_lat_rim']--;
+      s[altro+'_lat_rim']--;
+    }
+  }
+  render(id);
+}
+
+function aggiornaStatus(id) {
+  var c = configs[id];
+  var s = stato[id];
+  var sx_sc  = s.sx_sc  - s.sx_sc_rim;
+  var dx_sc  = s.dx_sc  - s.dx_sc_rim;
+  var sx_lat = s.sx_lat - s.sx_lat_rim;
+  var dx_lat = s.dx_lat - s.dx_lat_rim;
+  var st = document.getElementById('st-' + id);
+  var panel = document.getElementById('div-' + id);
+
+  // Caso divisione: solo scatole da un lato, solo lattine dall'altro
+  var divCase    = (sx_sc === 0 && dx_lat === 0 && dx_sc > 0 && sx_lat > 0);
+  var divCaseInv = (dx_sc === 0 && sx_lat === 0 && sx_sc > 0 && dx_lat > 0);
+
+  if (sx_sc === 0 && dx_sc === 0) {
+    panel.style.display = 'none';
+    if (sx_lat === dx_lat) {
+      st.innerHTML = '<span class="equilibrio">✅ Trovato! Ogni scatolone contiene ' + c.sol + ' lattine!</span>';
+    } else {
+      st.innerHTML = '<span class="squilibrio">❌ Squilibrio! Riprova.</span>';
+    }
+  } else if (divCase || divCaseInv) {
+    var nScatole  = divCase ? dx_sc  : sx_sc;
+    var nLattine  = divCase ? sx_lat : dx_lat;
+    var perScatola = Math.round(nLattine / nScatole);
+    panel.style.display = 'none';
+    // Mostra pulsante raggruppa
+    st.innerHTML = '<span style="color:#b8860b;font-weight:bold">👆 Ottimo! Ora raggruppa le lattine per scoprire quante ce ne sono in ogni scatola!</span>';
+    var btnRow = document.getElementById('st-' + id).parentNode.querySelector('.btn-row');
+    // Remove old raggruppa btn if present
+    var old = document.getElementById('btn-raggruppa-' + id);
+    if (old) old.parentNode.removeChild(old);
+    var btn = document.createElement('button');
+    btn.id = 'btn-raggruppa-' + id;
+    btn.className = 'btn-raggruppa';
+    btn.textContent = '🗂️ Raggruppa le lattine!';
+    (function(ns, nl, ps, col){ btn.onclick = function(){ mostraDivisione(id, ns, nl, ps, col); this.style.display='none'; }; })(nScatole, nLattine, perScatola, c.colore);
+    st.appendChild(document.createElement('br'));
+    st.appendChild(btn);
+  } else {
+    panel.style.display = 'none';
+    var old2 = document.getElementById('btn-raggruppa-' + id);
+    if (old2) old2.parentNode.removeChild(old2);
+    var desc_sx = sx_sc > 0 ? sx_sc + ' scatolone/i' : '';
+    if (sx_lat > 0) desc_sx += (desc_sx ? ' + ' : '') + sx_lat + ' lattine';
+    var desc_dx = dx_sc > 0 ? dx_sc + ' scatolone/i' : '';
+    if (dx_lat > 0) desc_dx += (desc_dx ? ' + ' : '') + dx_lat + ' lattine';
+    st.innerHTML = 'SX: ' + (desc_sx || '0') + ' &nbsp;=&nbsp; DX: ' + (desc_dx || '0');
+  }
+}
+
+function mostraDivisione(id, nScatole, nLattine, perScatola, colore) {
+  var panel   = document.getElementById('div-' + id);
+  var title   = document.getElementById('div-title-' + id);
+  var gruppiEl = document.getElementById('gruppi-' + id);
+  var formula = document.getElementById('div-formula-' + id);
+
+  panel.style.display = 'block';
+  title.innerHTML = nLattine + ' lattine &nbsp;➗&nbsp; ' + nScatole + ' scatole';
+  formula.innerHTML = nLattine + ' ÷ ' + nScatole + ' = <strong style="font-size:1.3em;color:#b8860b">' + perScatola + '</strong> lattine per scatola 🎉';
+
+  gruppiEl.innerHTML = '';
+  for (var g = 0; g < nScatole; g++) {
+    var gruppo = document.createElement('div');
+    gruppo.className = 'gruppo';
+    var latWrap = document.createElement('div');
+    latWrap.className = 'gruppo-lattine';
+    for (var l = 0; l < perScatola; l++) {
+      var lat = document.createElement('div');
+      lat.className = 'gruppo-lat';
+      lat.style.background = colore;
+      latWrap.appendChild(lat);
+    }
+    var lbl = document.createElement('div');
+    lbl.className = 'gruppo-label';
+    lbl.innerHTML = '📦<br>' + perScatola;
+    gruppo.appendChild(latWrap);
+    gruppo.appendChild(lbl);
+    gruppiEl.appendChild(gruppo);
+    (function(el, delay){
+      setTimeout(function(){ el.classList.add('show'); }, delay);
+    })(gruppo, g * 120);
+  }
+}
+
+function mostra(id) {
+  var r = document.getElementById('ris-' + id);
+  r.style.display = 'block';
+  r.textContent = '💡 Ogni scatolone contiene ' + configs[id].sol + ' lattine.';
+}
+
+function reset(id) {
+  document.getElementById('ris-' + id).style.display = 'none';
+  document.getElementById('div-' + id).style.display = 'none';
+  var old = document.getElementById('btn-raggruppa-' + id);
+  if (old) old.parentNode.removeChild(old);
+  init(id);
+}
+
+Object.keys(configs).forEach(function(id){ init(id); });
+</script>
+</body>
+</html>
